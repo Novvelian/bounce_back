@@ -1,0 +1,2103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Town Shield — Resilience Strategy Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            user-select: none;
+            overflow-x: hidden;
+        }
+
+        /* Custom scrollbar for clean panels */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 9999px;
+        }
+
+        /* Tactile button animations */
+        .tool-btn {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .tool-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+        }
+        .tool-btn:active:not(:disabled) {
+            transform: translateY(0px);
+        }
+
+        /* Canvas container shadow & border */
+        #canvas-wrapper {
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
+        }
+
+        /* Warning Banner Animation */
+        @keyframes pulseBanner {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.03); }
+        }
+        .disaster-banner {
+            animation: pulseBanner 1s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between bg-slate-950 text-slate-100">
+
+    <!-- TOP NAVIGATION / HUD BAR -->
+    <header class="bg-slate-900 border-b border-slate-800 px-4 py-3 sticky top-0 z-20 shadow-md">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <!-- Title & Round -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center text-xl shadow-lg shadow-emerald-900/50">
+                    🛡️
+                </div>
+                <div>
+                    <h1 class="font-extrabold text-lg tracking-tight text-white leading-tight">Town Shield</h1>
+                    <div class="flex items-center gap-2 text-xs text-slate-400">
+                        <span id="hud-round" class="font-semibold text-emerald-400">Round 1</span>
+                        <span>•</span>
+                        <span id="hud-geo-label">Inland Town</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Key Metrics -->
+            <div class="flex items-center gap-2 sm:gap-4 bg-slate-950/70 px-3 py-1.5 rounded-xl border border-slate-800">
+                <div class="text-center px-2">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Budget (RP)</div>
+                    <div id="hud-rp" class="text-base sm:text-lg font-extrabold text-amber-400">300</div>
+                </div>
+                <div class="h-7 w-px bg-slate-800"></div>
+                <div class="text-center px-2">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Multiplier</div>
+                    <div id="hud-mult" class="text-base sm:text-lg font-extrabold text-sky-400">1.0x</div>
+                </div>
+                <div class="h-7 w-px bg-slate-800"></div>
+                <div class="text-center px-2">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Town Health</div>
+                    <div id="hud-health" class="text-base sm:text-lg font-extrabold text-emerald-400">100%</div>
+                </div>
+                <div class="h-7 w-px bg-slate-800 hidden sm:block"></div>
+                <div class="text-center px-2 hidden sm:block">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Total Score</div>
+                    <div id="hud-score" class="text-base sm:text-lg font-extrabold text-purple-400">0</div>
+                </div>
+            </div>
+
+            <!-- Action Controls -->
+            <div class="flex items-center gap-2">
+                <button id="btn-change-geo" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs sm:text-sm font-semibold text-slate-200 border border-slate-700 transition">
+                    🔄 Restart
+                </button>
+                <button id="btn-unleash" class="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-orange-600 hover:from-rose-500 hover:to-orange-500 text-xs sm:text-sm font-bold text-white shadow-lg shadow-rose-900/40 transition flex items-center gap-1.5">
+                    <span>⚡ Unleash Nature</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-5 flex flex-col lg:flex-row gap-4 items-stretch">
+        
+        <!-- LEFT / CENTER: GAME CANVAS & ACTIVE STATUS -->
+        <div class="flex-1 flex flex-col gap-3 min-w-0">
+            
+            <!-- Status / Warning Strip -->
+            <div id="status-bar" class="bg-slate-900/90 border border-slate-800 rounded-xl px-4 py-2.5 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 text-sm">
+                    <span id="status-icon" class="text-lg">🏗️</span>
+                    <span id="status-text" class="text-slate-200 font-medium">Prepare your town! Select resilience upgrades below and click tiles on the map.</span>
+                </div>
+                <div id="active-hazards-badge" class="hidden sm:flex items-center gap-1 text-xs text-slate-400 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800">
+                    <span>Active Pool:</span>
+                    <span id="pool-count" class="text-amber-400 font-bold">3 Disasters</span>
+                </div>
+            </div>
+
+            <!-- Canvas Wrapper -->
+            <div id="canvas-wrapper" class="relative w-full aspect-[10/8] max-h-[640px] bg-slate-900 rounded-2xl border-2 border-slate-800 overflow-hidden flex items-center justify-center">
+                <canvas id="gameCanvas" class="w-full h-full block cursor-pointer"></canvas>
+
+                <!-- Floating Disaster Alert Overlay -->
+                <div id="disaster-overlay" class="hidden absolute top-4 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
+                    <div class="disaster-banner bg-slate-950/90 border-2 border-rose-500 px-5 py-2.5 rounded-2xl shadow-2xl flex items-center gap-3 backdrop-blur-md">
+                        <span id="overlay-disaster-icon" class="text-3xl">🌪️</span>
+                        <div>
+                            <div id="overlay-disaster-sub" class="text-[10px] uppercase tracking-widest text-rose-400 font-extrabold">Disaster Warning</div>
+                            <div id="overlay-disaster-name" class="text-lg font-black text-white leading-tight">HURRICANE STRIKING</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tile Hover Tooltip -->
+                <div id="tile-tooltip" class="hidden absolute bottom-3 left-3 z-10 pointer-events-none bg-slate-950/95 border border-slate-700 px-3.5 py-2.5 rounded-xl shadow-xl text-xs max-w-xs backdrop-blur-sm">
+                    <div class="flex items-center justify-between gap-4 mb-1">
+                        <span id="tt-name" class="font-bold text-white text-sm">Tile Name</span>
+                        <span id="tt-hp" class="font-mono font-bold text-emerald-400">100/100 HP</span>
+                    </div>
+                    <p id="tt-desc" class="text-slate-300 leading-relaxed mb-1.5">Description here</p>
+                    <div id="tt-mods" class="flex flex-wrap gap-1"></div>
+                </div>
+            </div>
+
+            <!-- Legend Bar -->
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 px-1">
+                <div class="flex flex-wrap items-center gap-3">
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-600 inline-block"></span> Core Town Building</span>
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-sky-500 inline-block"></span> Resilience Upgrade</span>
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block"></span> Damaged (Needs Repair)</span>
+                </div>
+                <span class="text-slate-500 italic">Tip: Hover any tile to inspect HP & installed protections</span>
+            </div>
+        </div>
+
+        <!-- RIGHT SIDEBAR: BUILD & PREPARE PALETTE -->
+        <aside class="w-full lg:w-[440px] xl:w-[480px] bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between gap-4 shadow-xl">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <!-- Column 1: Town Buildings -->
+                <div class="flex flex-col">
+                    <div class="flex items-center justify-between mb-2.5">
+                        <h2 class="font-bold text-sm text-white flex items-center gap-1.5">
+                            <span>🏙️</span> Town Buildings
+                        </h2>
+                        <span class="text-[10px] text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-800/60">+Score</span>
+                    </div>
+                    <div id="building-list" class="grid grid-cols-1 gap-2 max-h-[390px] overflow-y-auto pr-1">
+                        <!-- Populated dynamically by JS -->
+                    </div>
+                </div>
+
+                <!-- Column 2: Resilience Toolkit -->
+                <div class="flex flex-col">
+                    <div class="flex items-center justify-between mb-2.5">
+                        <h2 class="font-bold text-sm text-white flex items-center gap-1.5">
+                            <span>🧰</span> Resilience Toolkit
+                        </h2>
+                        <span class="text-[10px] text-sky-400 bg-sky-950/60 px-2 py-0.5 rounded-md border border-sky-800/60">Defense</span>
+                    </div>
+                    <div id="tool-list" class="grid grid-cols-1 gap-2 max-h-[390px] overflow-y-auto pr-1">
+                        <!-- Populated dynamically by JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Utility Actions (Repair & Remove Building) -->
+            <div class="pt-3 border-t border-slate-800 flex flex-col gap-2">
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="tool-repair" data-tool="repair" class="tool-btn p-2.5 rounded-xl bg-slate-800 hover:bg-slate-750 border-2 border-slate-700 text-left flex items-center gap-2.5">
+                        <span class="text-xl">🔧</span>
+                        <div>
+                            <div class="text-xs font-bold text-emerald-400">Repair Tile</div>
+                            <div class="text-[11px] text-slate-400">10–40 RP</div>
+                        </div>
+                    </button>
+                    <button id="tool-demolish" data-tool="demolish" class="tool-btn p-2.5 rounded-xl bg-slate-800 hover:bg-slate-750 border-2 border-slate-700 text-left flex items-center gap-2.5">
+                        <span class="text-xl">🚜</span>
+                        <div>
+                            <div class="text-xs font-bold text-rose-400">Clear Tile</div>
+                            <div class="text-[11px] text-slate-400">No Refund</div>
+                        </div>
+                    </button>
+                </div>
+
+                <!-- Selected Tool Info Box -->
+                <div id="selected-tool-info" class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 text-xs">
+                    <div class="font-bold text-amber-400 mb-0.5" id="sel-title">Select a Tool</div>
+                    <p class="text-slate-300 leading-relaxed" id="sel-desc">Choose a town building or resilience upgrade above and click on the grid to prepare your community.</p>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 1: PRE-GAME GEOGRAPHY SETUP                                     -->
+    <!-- ===================================================================== -->
+    <div id="setup-modal" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl">
+            <div class="flex items-center gap-3 mb-2">
+                <span class="text-3xl">🌍</span>
+                <div>
+                    <h2 class="text-2xl font-extrabold text-white tracking-tight">Found Your Town</h2>
+                    <p class="text-sm text-slate-400">Choose your geography. Higher risk unlocks bigger score multipliers.</p>
+                </div>
+            </div>
+
+            <!-- Geography Toggles -->
+            <div class="space-y-3 my-6">
+                <!-- Coastal Toggle -->
+                <label class="flex items-center justify-between p-4 rounded-2xl bg-slate-950 border-2 border-slate-800 hover:border-sky-500/60 cursor-pointer transition">
+                    <div class="flex items-center gap-3.5">
+                        <span class="text-3xl">🌊</span>
+                        <div>
+                            <div class="font-bold text-white text-base flex items-center gap-2">
+                                Coastal Location
+                                <span class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-400 border border-sky-500/30">1.5x Multiplier</span>
+                            </div>
+                            <p class="text-xs text-slate-400 mt-0.5">Adds oceanfront shoreline. Unlocks <span class="text-sky-300 font-semibold">Floods</span> & <span class="text-sky-300 font-semibold">Hurricanes</span>.</p>
+                        </div>
+                    </div>
+                    <input type="checkbox" id="chk-coastal" class="w-6 h-6 accent-sky-500 rounded cursor-pointer">
+                </label>
+
+                <!-- Fault Line Toggle -->
+                <label class="flex items-center justify-between p-4 rounded-2xl bg-slate-950 border-2 border-slate-800 hover:border-amber-500/60 cursor-pointer transition">
+                    <div class="flex items-center gap-3.5">
+                        <span class="text-3xl">🌋</span>
+                        <div>
+                            <div class="font-bold text-white text-base flex items-center gap-2">
+                                On a Fault Line
+                                <span class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">1.5x Multiplier</span>
+                            </div>
+                            <p class="text-xs text-slate-400 mt-0.5">Adds seismic ridge & volcano. Unlocks <span class="text-amber-300 font-semibold">Earthquakes</span> & <span class="text-amber-300 font-semibold">Volcanoes</span>.</p>
+                        </div>
+                    </div>
+                    <input type="checkbox" id="chk-fault" class="w-6 h-6 accent-amber-500 rounded cursor-pointer">
+                </label>
+            </div>
+
+            <!-- Live Summary Box -->
+            <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 mb-6">
+                <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
+                    <span class="text-xs uppercase tracking-wider font-bold text-slate-400">Active Point Multiplier</span>
+                    <div class="flex items-center gap-2">
+                        <span id="setup-stack-badge" class="hidden text-[11px] font-bold px-2 py-0.5 rounded bg-rose-500/20 text-rose-400 border border-rose-500/30">⚠️ TSUNAMI UNLOCKED</span>
+                        <span id="setup-mult-display" class="text-2xl font-black text-emerald-400">1.0x</span>
+                    </div>
+                </div>
+                <div>
+                    <div class="text-xs font-semibold text-slate-400 mb-2">Possible Random Disasters (<span id="setup-pool-count">3</span>):</div>
+                    <div id="setup-disaster-tags" class="flex flex-wrap gap-1.5">
+                        <!-- Dynamically updated -->
+                    </div>
+                </div>
+            </div>
+
+            <button id="btn-start-town" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 font-extrabold text-white text-base shadow-xl shadow-emerald-950/60 transition">
+                Build & Protect Town →
+            </button>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 2: AFTER-ACTION REPORT                                          -->
+    <!-- ===================================================================== -->
+    <div id="report-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-2xl w-full p-6 sm:p-7 shadow-2xl max-h-[92vh] overflow-y-auto">
+            <!-- Header -->
+            <div class="flex items-center justify-between border-b border-slate-800 pb-4 mb-4">
+                <div class="flex items-center gap-3">
+                    <span id="rep-icon" class="text-4xl">🌪️</span>
+                    <div>
+                        <div class="text-xs font-bold uppercase tracking-wider text-rose-400">After-Action Resilience Report</div>
+                        <h2 id="rep-title" class="text-2xl font-extrabold text-white">Hurricane Impact</h2>
+                    </div>
+                </div>
+                <div class="text-right">
+                    <div class="text-xs text-slate-400">Town Survival</div>
+                    <div id="rep-survival" class="text-2xl font-black text-emerald-400">88%</div>
+                </div>
+            </div>
+
+            <!-- What Went Well vs What Went Wrong -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+                <div class="bg-emerald-950/30 border border-emerald-800/50 rounded-2xl p-3.5">
+                    <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-400 mb-2 flex items-center gap-1.5">
+                        <span>✅</span> What Went Well
+                    </h3>
+                    <ul id="rep-good-list" class="text-xs text-slate-200 space-y-1.5 list-disc list-inside">
+                        <!-- Populated dynamically -->
+                    </ul>
+                </div>
+                <div class="bg-rose-950/30 border border-rose-800/50 rounded-2xl p-3.5">
+                    <h3 class="text-xs font-extrabold uppercase tracking-wider text-rose-400 mb-2 flex items-center gap-1.5">
+                        <span>⚠️</span> Vulnerabilities Exposed
+                    </h3>
+                    <ul id="rep-bad-list" class="text-xs text-slate-200 space-y-1.5 list-disc list-inside">
+                        <!-- Populated dynamically -->
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Score & RP Payout Breakdown -->
+            <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 mb-5 space-y-2 text-sm">
+                <div class="flex justify-between text-slate-300">
+                    <span>Base Survival & Infrastructure Points:</span>
+                    <span id="rep-base-pts" class="font-bold text-white">+120 RP</span>
+                </div>
+                <div class="flex justify-between text-teal-300">
+                    <span>🌱 Community "Bounce Back" Recovery Bonus:</span>
+                    <span id="rep-bounce-pts" class="font-bold">+30 RP</span>
+                </div>
+                <div class="flex justify-between text-sky-400 border-t border-slate-800 pt-2">
+                    <span>Geography Risk Multiplier:</span>
+                    <span id="rep-mult-val" class="font-extrabold">× 1.5x</span>
+                </div>
+                <div class="flex justify-between items-center border-t border-slate-800 pt-2.5 text-base">
+                    <span class="font-bold text-white">Total Resilience Points Earned:</span>
+                    <span id="rep-total-earned" class="text-2xl font-black text-amber-400">+225 RP</span>
+                </div>
+            </div>
+
+            <!-- Action Footer -->
+            <div id="rep-footer-actions" class="flex flex-col sm:flex-row gap-3">
+                <button id="btn-next-round" class="flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 font-extrabold text-white text-base shadow-lg transition">
+                    Continue & Rebuild (Round 2) →
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- JAVASCRIPT GAME ENGINE                                                -->
+    <!-- ===================================================================== -->
+    <script>
+        /**
+         * TOWN SHIELD - RESILIENCE STRATEGY GAME
+         * Single-file HTML5 Canvas + JS Prototype
+         */
+
+        // --- 1. GAME CONFIGURATION & DATA DEFINITIONS ---
+
+        const COLS = 10;
+        const ROWS = 8;
+
+        // Disaster Catalog
+        const DISASTERS = {
+            wildfire: {
+                id: 'wildfire',
+                name: 'Wildfire',
+                icon: '🔥',
+                color: '#f97316',
+                req: 'base',
+                desc: 'Spreads rapidly from forest edges across dry land and unprotected buildings.'
+            },
+            heatwave: {
+                id: 'heatwave',
+                name: 'Heat Wave',
+                icon: '☀️',
+                color: '#ef4444',
+                req: 'base',
+                desc: 'Extreme temperatures strain power grids, crops, and vulnerable residents.'
+            },
+            blizzard: {
+                id: 'blizzard',
+                name: 'Blizzard',
+                icon: '❄️',
+                color: '#38bdf8',
+                req: 'base',
+                desc: 'Freezing winds and heavy snow snap overhead power lines and freeze uninsulated pipes.'
+            },
+            flood: {
+                id: 'flood',
+                name: 'Coastal Flood',
+                icon: '🌊',
+                color: '#0284c7',
+                req: 'coastal',
+                desc: 'Storm surge pushes water inland from the coast, damaging low-lying structures.'
+            },
+            hurricane: {
+                id: 'hurricane',
+                name: 'Hurricane',
+                icon: '🌀',
+                color: '#6366f1',
+                req: 'coastal',
+                desc: 'Violent winds and torrential rain batter the entire town from the ocean.'
+            },
+            earthquake: {
+                id: 'earthquake',
+                name: 'Earthquake',
+                icon: '🫨',
+                color: '#d97706',
+                req: 'fault',
+                desc: 'Seismic shockwaves radiate from the fault line, shaking foundations and snapping pipes.'
+            },
+            volcano: {
+                id: 'volcano',
+                name: 'Volcanic Eruption',
+                icon: '🌋',
+                color: '#dc2626',
+                req: 'fault',
+                desc: 'Launches glowing lava bombs and heavy ash clouds from the mountain ridge.'
+            },
+            tsunami: {
+                id: 'tsunami',
+                name: 'Tsunami',
+                icon: '🌊⚠️',
+                color: '#0ea5e9',
+                req: 'both',
+                desc: 'Triggered by an offshore quake—a massive wall of water crashes deep inland!'
+            }
+        };
+
+        // Player-Buildable Resilience Upgrades
+        const UPGRADES = {
+            wetlands: {
+                id: 'wetlands',
+                name: 'Restored Wetlands',
+                icon: '🌿',
+                cost: 40,
+                maxHp: 110,
+                isTileBuilding: true,
+                canBuildOn: ['grass', 'forest', 'beach'],
+                shortDesc: 'Absorbs Floods, Hurricanes, Tsunamis & acts as a Firebreak.',
+                fullDesc: 'Builds a natural bioswale/marsh buffer on empty land or beach. Cuts adjacent Flood/Tsunami surge by 60% and blocks Wildfire spread.',
+                badges: ['Flood -60%', 'Tsunami -55%', 'Firebreak']
+            },
+            underground: {
+                id: 'underground',
+                name: 'Underground & Flex Lines',
+                icon: '🔌',
+                cost: 50,
+                isTileBuilding: false,
+                shortDesc: 'Shields buildings from Blizzards, Hurricanes, Fires & Quakes.',
+                fullDesc: 'Click any Core Building or Hub to bury power lines and install flexible joints. Grants 70% resistance to Blizzards/Hurricanes and 45% to Earthquakes.',
+                badges: ['Blizzard -75%', 'Hurricane -65%', 'Quake -45%']
+            },
+            microgrid: {
+                id: 'microgrid',
+                name: 'Solar Microgrid Hub',
+                icon: '🔋',
+                cost: 60,
+                maxHp: 100,
+                isTileBuilding: true,
+                canBuildOn: ['grass', 'forest'],
+                shortDesc: 'Protects 3x3 area from Heat Waves & Blizzards + aids Bounce Back.',
+                fullDesc: 'Provides clean backup heating & cooling to all tiles within a 3x3 radius during Heat Waves and Blizzards, and heals adjacent tiles post-disaster.',
+                badges: ['3x3 Heat/Cold Shield', '+Bounce Back']
+            },
+            isolators: {
+                id: 'isolators',
+                name: 'Seismic Base Isolators',
+                icon: '🏗️',
+                cost: 65,
+                isTileBuilding: false,
+                shortDesc: 'Reinforces foundations against Earthquakes & Tsunami impacts.',
+                fullDesc: 'Click any building to install shock-absorbing base isolators. Reduces Earthquake damage by 75% and Tsunami/Hurricane structural impact by 60%.',
+                badges: ['Quake -75%', 'Tsunami -65%', 'Hurricane -45%']
+            },
+            firebreak: {
+                id: 'firebreak',
+                name: 'Defensible Greenbelt',
+                icon: '🌲',
+                cost: 35,
+                maxHp: 95,
+                isTileBuilding: true,
+                canBuildOn: ['grass', 'forest'],
+                shortDesc: 'Halts Wildfire spread & shields adjacent tiles from Volcanic ash.',
+                fullDesc: 'Clears dry brush and creates a fire-resistant park zone. Blocks Wildfire spread and reduces adjacent Wildfire/Volcano damage by 65%.',
+                badges: ['Fire -75%', 'Volcano -55%', 'Stops Spread']
+            },
+            pantry: {
+                id: 'pantry',
+                name: 'Community Aid Pantry',
+                icon: '🍲',
+                cost: 55,
+                maxHp: 90,
+                isTileBuilding: true,
+                canBuildOn: ['grass', 'forest'],
+                shortDesc: 'Responsive: heals 3x3 Homes & Farms (+3 HP/sec, up to +15 HP cap).',
+                fullDesc: 'Responsive recovery hub. After a disaster, steadily restores nearby Homes & Farms by +3 HP/sec (up to +15 HP cap per round) and boosts Bounce Back points.',
+                badges: ['+3 HP/s (Cap 15)', 'Homes & Farms']
+            },
+            repair_depot: {
+                id: 'repair_depot',
+                name: 'Rapid Repair Depot',
+                icon: '🚒',
+                cost: 60,
+                maxHp: 105,
+                isTileBuilding: true,
+                canBuildOn: ['grass', 'forest'],
+                shortDesc: 'Responsive: heals 3x3 Utilities & Hubs (+4 HP/sec, up to +24 HP cap).',
+                fullDesc: 'Responsive engineering crews. Steadily restores damaged Power Stations, Clinics, and Resilience Upgrades in a 3x3 area at +4 HP/sec (up to +24 HP cap).',
+                badges: ['+4 HP/s (Cap 24)', 'Utilities & Hubs']
+            },
+            pump_station: {
+                id: 'pump_station',
+                name: 'Drainage & Cooling Hub',
+                icon: '🚰',
+                cost: 50,
+                maxHp: 100,
+                isTileBuilding: true,
+                canBuildOn: ['grass', 'forest', 'beach'],
+                shortDesc: 'Responsive: clears hazards & heals any 3x3 tile (+3.5 HP/sec, cap 20).',
+                fullDesc: 'Responsive pumping and misting station. Clears lingering floodwater/fires and heals any damaged building in a 3x3 radius at +3.5 HP/sec (up to +20 HP cap).',
+                badges: ['+3.5 HP/s (Cap 20)', 'Clears Flood/Fire']
+            },
+            mutual_aid: {
+                id: 'mutual_aid',
+                name: 'Mutual Aid Network',
+                icon: '🤝',
+                cost: 45,
+                maxHp: 85,
+                isTileBuilding: true,
+                canBuildOn: ['grass', 'forest'],
+                shortDesc: 'Responsive: neighbor crews heal any 3x3 tile (+2.5 HP/sec, cap 14).',
+                fullDesc: 'Volunteer neighborhood response team. Gradually restores any damaged building in a 3x3 area at +2.5 HP/sec (up to +14 HP cap per round).',
+                badges: ['+2.5 HP/s (Cap 14)', 'Any Building']
+            }
+        };
+
+        // Core & Buildable Town Buildings
+        const CORE_BUILDINGS = {
+            house: {
+                id: 'house',
+                name: 'Neighborhood Homes',
+                icon: '🏘️',
+                cost: 45,
+                maxHp: 100,
+                points: 35,
+                canBuildOn: ['grass', 'forest'],
+                shortDesc: 'Town residents. High score value per round.',
+                desc: 'Town residents. High score value—keep families safe and sheltered!'
+            },
+            power: {
+                id: 'power',
+                name: 'Town Power Station',
+                icon: '⚡',
+                cost: 65,
+                maxHp: 120,
+                points: 45,
+                canBuildOn: ['grass', 'forest'],
+                shortDesc: 'Critical energy grid (+45 base RP/round).',
+                desc: 'Critical energy grid. Vulnerable to blizzards, quakes, and surges if unreinforced.'
+            },
+            farm: {
+                id: 'farm',
+                name: 'Local Farm & Food Hub',
+                icon: '🌾',
+                cost: 50,
+                maxHp: 90,
+                points: 40,
+                canBuildOn: ['grass', 'forest'],
+                shortDesc: 'Sustains food security (+40 base RP/round).',
+                desc: 'Sustains local food security. Vulnerable to heat waves, floods, and ash.'
+            },
+            clinic: {
+                id: 'clinic',
+                name: 'Community Health Clinic',
+                icon: '🏥',
+                cost: 70,
+                maxHp: 110,
+                points: 50,
+                canBuildOn: ['grass', 'forest'],
+                shortDesc: 'High score + heals nearby Homes/Farms (+12 HP cap).',
+                desc: 'Emergency medical care. Gradually helps nearby Homes & Farms bounce back (+12 HP cap) if intact!'
+            },
+            water_plant: {
+                id: 'water_plant',
+                name: 'Water Treatment Plant',
+                icon: '💧',
+                cost: 60,
+                maxHp: 115,
+                points: 45,
+                canBuildOn: ['grass', 'forest'],
+                shortDesc: 'Clean water utility (+45 base RP/round).',
+                desc: 'Purifies municipal water. High score value, but vulnerable to floods, quakes, and freezes unless reinforced.'
+            },
+            school: {
+                id: 'school',
+                name: 'Community School',
+                icon: '🏫',
+                cost: 55,
+                maxHp: 105,
+                points: 45,
+                canBuildOn: ['grass', 'forest'],
+                shortDesc: 'Civic hub (+45 base RP/round).',
+                desc: 'Neighborhood education & civic center. Generates strong survival points each round.'
+            },
+            shelter: {
+                id: 'shelter',
+                name: 'Emergency Evacuation Shelter',
+                icon: '⛺',
+                cost: 65,
+                maxHp: 130,
+                points: 40,
+                canBuildOn: ['grass', 'forest'],
+                shortDesc: 'Reinforced refuge (+40 base RP + protects 3x3 Homes).',
+                desc: 'Hardened storm & quake shelter. Grants +40 base RP and reduces disaster damage to adjacent Homes by 35%.'
+            }
+        };
+
+        // --- 2. GAME STATE ---
+        const state = {
+            isCoastal: false,
+            isFault: false,
+            round: 1,
+            rp: 300,
+            totalScore: 0,
+            phase: 'setup', // 'setup' | 'build' | 'disaster' | 'recovery' | 'report'
+            selectedTool: 'wetlands',
+            grid: [], // 2D array [row][col]
+            hoverTile: null,
+            activeDisaster: null,
+            disasterTimer: 0,
+            disasterDuration: 4.0,
+            disasterTickAccum: 0,
+            disasterWave: 0,
+            totalDisasterWaves: 6,
+            hazardFront: [],
+            recoveryTimer: 0,
+            recoveryDuration: 5.0,
+            recoveryTickAccum: 0,
+            recoveryBeams: [],
+            particles: [],
+            floatingTexts: [],
+            screenShake: 0,
+            disasterLog: { good: [], bad: [], bounceHealed: 0 }
+        };
+
+        // --- 3. DOM REFERENCES ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const setupModal = document.getElementById('setup-modal');
+        const chkCoastal = document.getElementById('chk-coastal');
+        const chkFault = document.getElementById('chk-fault');
+        const reportModal = document.getElementById('report-modal');
+        const tooltip = document.getElementById('tile-tooltip');
+
+        // --- 4. GEOGRAPHY & MULTIPLIER HELPERS ---
+        function getMultiplier() {
+            let mult = 1.0;
+            if (state.isCoastal) mult *= 1.5;
+            if (state.isFault) mult *= 1.5;
+            return mult;
+        }
+
+        function getActiveDisasterPool() {
+            return Object.values(DISASTERS).filter(d => {
+                if (d.req === 'base') return true;
+                if (d.req === 'coastal' && state.isCoastal) return true;
+                if (d.req === 'fault' && state.isFault) return true;
+                if (d.req === 'both' && state.isCoastal && state.isFault) return true;
+                return false;
+            });
+        }
+
+        function updateSetupPreview() {
+            state.isCoastal = chkCoastal.checked;
+            state.isFault = chkFault.checked;
+
+            const mult = getMultiplier();
+            const pool = getActiveDisasterPool();
+
+            document.getElementById('setup-mult-display').textContent = mult.toFixed(2).replace(/\.00$/, '.0') + 'x';
+            document.getElementById('setup-pool-count').textContent = pool.length;
+
+            const stackBadge = document.getElementById('setup-stack-badge');
+            if (state.isCoastal && state.isFault) {
+                stackBadge.classList.remove('hidden');
+            } else {
+                stackBadge.classList.add('hidden');
+            }
+
+            const tagsContainer = document.getElementById('setup-disaster-tags');
+            tagsContainer.innerHTML = '';
+            pool.forEach(d => {
+                const span = document.createElement('span');
+                span.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-900 border border-slate-700 text-slate-200';
+                span.innerHTML = `<span>${d.icon}</span><span>${d.name}</span>`;
+                tagsContainer.appendChild(span);
+            });
+        }
+
+        // --- 5. MAP GENERATION ---
+        function initMap() {
+            state.grid = [];
+            for (let r = 0; r < ROWS; r++) {
+                const rowArr = [];
+                for (let c = 0; c < COLS; c++) {
+                    let terrain = 'grass';
+
+                    if (state.isCoastal) {
+                        if (c === COLS - 1) terrain = 'ocean';
+                        else if (c === COLS - 2) terrain = 'beach';
+                    }
+
+                    if (state.isFault) {
+                        if (r === 0 && c === 0) terrain = 'volcano';
+                        else if ((r === 0 && c <= 3) || (c === 0 && r <= 3)) terrain = 'mountain';
+                    }
+
+                    if (terrain === 'grass') {
+                        if ((r === 0 || r === ROWS - 1 || c === 0) && Math.random() < 0.45) {
+                            terrain = 'forest';
+                        }
+                    }
+
+                    rowArr.push({
+                        r,
+                        c,
+                        terrain,
+                        building: null,
+                        mods: {
+                            underground: false,
+                            isolators: false
+                        },
+                        burning: false,
+                        flooded: 0,
+                        hitFlash: 0
+                    });
+                }
+                state.grid.push(rowArr);
+            }
+
+            const corePlacements = [
+                { r: 2, c: 3, type: 'house' },
+                { r: 2, c: 5, type: 'power' },
+                { r: 4, c: 2, type: 'farm' },
+                { r: 4, c: 4, type: 'clinic' },
+                { r: 4, c: 6, type: 'house' },
+                { r: 6, c: 3, type: 'house' },
+                { r: 6, c: 5, type: 'farm' }
+            ];
+
+            corePlacements.forEach(p => {
+                const tile = state.grid[p.r][p.c];
+                if (tile.terrain === 'ocean' || tile.terrain === 'volcano') return;
+                tile.terrain = 'grass';
+                const def = CORE_BUILDINGS[p.type];
+                tile.building = {
+                    type: p.type,
+                    name: def.name,
+                    icon: def.icon,
+                    hp: def.maxHp,
+                    maxHp: def.maxHp,
+                    points: def.points,
+                    isCore: true
+                };
+            });
+        }
+
+        // --- 6. UI & TOOLKIT RENDERING ---
+        function renderToolkit() {
+            const buildingContainer = document.getElementById('building-list');
+            buildingContainer.innerHTML = '';
+
+            Object.values(CORE_BUILDINGS).forEach(bld => {
+                const toolKey = `build_${bld.id}`;
+                const isSelected = state.selectedTool === toolKey;
+                const canAfford = state.rp >= bld.cost;
+
+                const btn = document.createElement('button');
+                btn.className = `tool-btn p-2 rounded-xl border-2 text-left flex items-start gap-2 transition ${
+                    isSelected
+                        ? 'bg-slate-800 border-emerald-400 shadow-md shadow-emerald-950/30'
+                        : 'bg-slate-950/70 border-slate-800 hover:border-slate-700'
+                } ${!canAfford ? 'opacity-60' : ''}`;
+
+                btn.innerHTML = `
+                    <span class="text-xl mt-0.5">${bld.icon}</span>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[11px] font-bold text-white truncate">${bld.name}</span>
+                            <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">${bld.cost} RP</span>
+                        </div>
+                        <p class="text-[10px] text-slate-400 leading-snug mt-0.5 line-clamp-2">${bld.shortDesc}</p>
+                    </div>
+                `;
+
+                btn.addEventListener('click', () => {
+                    selectTool(toolKey);
+                });
+
+                buildingContainer.appendChild(btn);
+            });
+
+            const container = document.getElementById('tool-list');
+            container.innerHTML = '';
+
+            Object.values(UPGRADES).forEach(upg => {
+                const isSelected = state.selectedTool === upg.id;
+                const canAfford = state.rp >= upg.cost;
+
+                const btn = document.createElement('button');
+                btn.className = `tool-btn p-2 rounded-xl border-2 text-left flex items-start gap-2 transition ${
+                    isSelected
+                        ? 'bg-slate-800 border-amber-400 shadow-md shadow-amber-950/30'
+                        : 'bg-slate-950/70 border-slate-800 hover:border-slate-700'
+                } ${!canAfford ? 'opacity-60' : ''}`;
+
+                btn.innerHTML = `
+                    <span class="text-xl mt-0.5">${upg.icon}</span>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[11px] font-bold text-white truncate">${upg.name}</span>
+                            <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 shrink-0">${upg.cost} RP</span>
+                        </div>
+                        <p class="text-[10px] text-slate-400 leading-snug mt-0.5 line-clamp-2">${upg.shortDesc}</p>
+                    </div>
+                `;
+
+                btn.addEventListener('click', () => {
+                    selectTool(upg.id);
+                });
+
+                container.appendChild(btn);
+            });
+
+            // Highlight Repair / Demolish buttons
+            const btnRepair = document.getElementById('tool-repair');
+            const btnDemolish = document.getElementById('tool-demolish');
+            btnRepair.classList.toggle('border-emerald-400', state.selectedTool === 'repair');
+            btnRepair.classList.toggle('bg-slate-700', state.selectedTool === 'repair');
+            btnRepair.classList.toggle('shadow-md', state.selectedTool === 'repair');
+            btnRepair.classList.toggle('shadow-emerald-950/40', state.selectedTool === 'repair');
+            btnRepair.classList.toggle('border-slate-700', state.selectedTool !== 'repair');
+
+            btnDemolish.classList.toggle('border-rose-400', state.selectedTool === 'demolish');
+            btnDemolish.classList.toggle('bg-slate-700', state.selectedTool === 'demolish');
+            btnDemolish.classList.toggle('shadow-md', state.selectedTool === 'demolish');
+            btnDemolish.classList.toggle('shadow-rose-950/40', state.selectedTool === 'demolish');
+            btnDemolish.classList.toggle('border-slate-700', state.selectedTool !== 'demolish');
+
+            updateSelectedToolInfo();
+        }
+
+        function selectTool(toolId) {
+            state.selectedTool = toolId;
+            renderToolkit();
+        }
+
+        function updateSelectedToolInfo() {
+            const titleEl = document.getElementById('sel-title');
+            const descEl = document.getElementById('sel-desc');
+
+            if (state.selectedTool === 'repair') {
+                titleEl.textContent = '🔧 Repair Damaged Structure';
+                descEl.textContent = 'Click any damaged building or resilience upgrade to restore it to 100% HP (Cost scales with damage, 10–40 RP).';
+                return;
+            }
+            if (state.selectedTool === 'demolish') {
+                titleEl.textContent = '🚜 Clear Tile (No Refund)';
+                descEl.textContent = 'Click any building or upgrade on the grid to clear it so you can reorganize your town layout. Does not refund RP.';
+                return;
+            }
+
+            if (state.selectedTool.startsWith('build_')) {
+                const bId = state.selectedTool.replace('build_', '');
+                const bld = CORE_BUILDINGS[bId];
+                if (bld) {
+                    titleEl.textContent = `${bld.icon} ${bld.name} (${bld.cost} RP)`;
+                    descEl.textContent = `${bld.desc} Awards up to +${bld.points} base RP per round when kept intact.`;
+                }
+                return;
+            }
+
+            const upg = UPGRADES[state.selectedTool];
+            if (upg) {
+                titleEl.textContent = `${upg.icon} ${upg.name} (${upg.cost} RP)`;
+                descEl.textContent = upg.fullDesc;
+            }
+        }
+
+        function updateHUD() {
+            document.getElementById('hud-round').textContent = `Round ${state.round}`;
+            document.getElementById('hud-rp').textContent = Math.floor(state.rp);
+            document.getElementById('hud-mult').textContent = getMultiplier().toFixed(2).replace(/\.00$/, '.0') + 'x';
+            document.getElementById('hud-score').textContent = Math.floor(state.totalScore);
+
+            let geoText = 'Inland Town';
+            if (state.isCoastal && state.isFault) geoText = 'Coastal + Fault Line';
+            else if (state.isCoastal) geoText = 'Coastal Town';
+            else if (state.isFault) geoText = 'Fault Line Town';
+            document.getElementById('hud-geo-label').textContent = geoText;
+
+            const pool = getActiveDisasterPool();
+            document.getElementById('pool-count').textContent = `${pool.length} Disasters`;
+
+            // Calculate overall Core Town Health %
+            const healthPct = calculateTownHealth();
+            const healthEl = document.getElementById('hud-health');
+            healthEl.textContent = `${healthPct}%`;
+            if (healthPct >= 75) healthEl.className = 'text-base sm:text-lg font-extrabold text-emerald-400';
+            else if (healthPct >= 40) healthEl.className = 'text-base sm:text-lg font-extrabold text-amber-400';
+            else healthEl.className = 'text-base sm:text-lg font-extrabold text-rose-500';
+        }
+
+        function calculateTownHealth() {
+            let cur = 0;
+            let max = 0;
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const b = state.grid[r][c].building;
+                    if (b && b.isCore) {
+                        cur += Math.max(0, b.hp);
+                        max += b.maxHp;
+                    }
+                }
+            }
+            return max === 0 ? 100 : Math.round((cur / max) * 100);
+        }
+
+        // --- 7. GRID INTERACTION (CLICK & HOVER) ---
+        function handleTileClick(r, c) {
+            if (state.phase !== 'build') return;
+            const tile = state.grid[r][c];
+            const tool = state.selectedTool;
+
+            // 1. REPAIR TOOL
+            if (tool === 'repair') {
+                if (!tile.building) {
+                    spawnFloatingText(c, r, 'Nothing to repair', '#94a3b8');
+                    return;
+                }
+                if (tile.building.hp >= tile.building.maxHp) {
+                    spawnFloatingText(c, r, 'Already at 100% HP', '#34d399');
+                    return;
+                }
+                const missingRatio = (tile.building.maxHp - tile.building.hp) / tile.building.maxHp;
+                const cost = Math.max(10, Math.round(missingRatio * 40));
+                if (state.rp < cost) {
+                    spawnFloatingText(c, r, `Need ${cost} RP!`, '#f87171');
+                    return;
+                }
+                state.rp -= cost;
+                tile.building.hp = tile.building.maxHp;
+                tile.burning = false;
+                tile.flooded = 0;
+                spawnFloatingText(c, r, `Repaired! (-${cost} RP)`, '#34d399');
+                updateHUD();
+                renderToolkit();
+                return;
+            }
+
+            // 2. DEMOLISH / CLEAR TILE TOOL (No Refund, removes any building or upgrade)
+            if (tool === 'demolish') {
+                if (tile.building) {
+                    const removedName = tile.building.name;
+                    tile.building = null;
+                    tile.mods.underground = false;
+                    tile.mods.isolators = false;
+                    spawnFloatingText(c, r, `Cleared ${removedName}`, '#fb7185');
+                    updateHUD();
+                    renderToolkit();
+                } else {
+                    spawnFloatingText(c, r, 'Tile is already empty', '#94a3b8');
+                }
+                return;
+            }
+
+            // 3. NEW TOWN BUILDING PLACEMENT
+            if (tool.startsWith('build_')) {
+                const bId = tool.replace('build_', '');
+                const bld = CORE_BUILDINGS[bId];
+                if (!bld) return;
+
+                if (state.rp < bld.cost) {
+                    spawnFloatingText(c, r, `Need ${bld.cost} RP!`, '#f87171');
+                    return;
+                }
+                if (tile.building) {
+                    spawnFloatingText(c, r, 'Tile occupied!', '#f87171');
+                    return;
+                }
+                if (!bld.canBuildOn.includes(tile.terrain)) {
+                    spawnFloatingText(c, r, `Cannot build on ${tile.terrain}`, '#f87171');
+                    return;
+                }
+
+                state.rp -= bld.cost;
+                tile.building = {
+                    type: bld.id,
+                    name: bld.name,
+                    icon: bld.icon,
+                    hp: bld.maxHp,
+                    maxHp: bld.maxHp,
+                    points: bld.points,
+                    isCore: true
+                };
+                spawnFloatingText(c, r, `Built ${bld.name}!`, '#34d399');
+                updateHUD();
+                renderToolkit();
+                return;
+            }
+
+            // 4. BUILDABLE UPGRADE OR STRUCTURAL MOD
+            const upg = UPGRADES[tool];
+            if (!upg) return;
+
+            if (state.rp < upg.cost) {
+                spawnFloatingText(c, r, `Need ${upg.cost} RP!`, '#f87171');
+                return;
+            }
+
+            // Case A: Structural Reinforcement Mod (Underground Lines or Base Isolators)
+            if (!upg.isTileBuilding) {
+                if (!tile.building) {
+                    spawnFloatingText(c, r, 'Select a building to reinforce!', '#fbbf24');
+                    return;
+                }
+                if (tile.mods[upg.id]) {
+                    spawnFloatingText(c, r, 'Already installed!', '#94a3b8');
+                    return;
+                }
+                state.rp -= upg.cost;
+                tile.mods[upg.id] = true;
+                spawnFloatingText(c, r, `${upg.icon} Installed!`, '#38bdf8');
+                updateHUD();
+                renderToolkit();
+                return;
+            }
+
+            // Case B: New Tile Structure (Wetlands, Microgrid, Firebreak, Pantry)
+            if (tile.building) {
+                spawnFloatingText(c, r, 'Tile occupied!', '#f87171');
+                return;
+            }
+            if (!upg.canBuildOn.includes(tile.terrain)) {
+                spawnFloatingText(c, r, `Cannot build on ${tile.terrain}`, '#f87171');
+                return;
+            }
+
+            state.rp -= upg.cost;
+            tile.building = {
+                type: upg.id,
+                name: upg.name,
+                icon: upg.icon,
+                hp: upg.maxHp,
+                maxHp: upg.maxHp,
+                points: 15,
+                isCore: false
+            };
+            spawnFloatingText(c, r, `Built ${upg.name}!`, '#34d399');
+            updateHUD();
+            renderToolkit();
+        }
+
+        function updateTooltip(tile) {
+            if (!tile) {
+                tooltip.classList.add('hidden');
+                return;
+            }
+
+            const ttName = document.getElementById('tt-name');
+            const ttHp = document.getElementById('tt-hp');
+            const ttDesc = document.getElementById('tt-desc');
+            const ttMods = document.getElementById('tt-mods');
+
+            ttMods.innerHTML = '';
+
+            if (tile.building) {
+                ttName.textContent = `${tile.building.icon} ${tile.building.name}`;
+                const hpPct = Math.round((tile.building.hp / tile.building.maxHp) * 100);
+                ttHp.textContent = `${Math.max(0, Math.round(tile.building.hp))}/${tile.building.maxHp} HP`;
+                ttHp.className = hpPct > 65 ? 'font-mono font-bold text-emerald-400' : hpPct > 30 ? 'font-mono font-bold text-amber-400' : 'font-mono font-bold text-rose-400';
+
+                if (tile.building.isCore) {
+                    ttDesc.textContent = CORE_BUILDINGS[tile.building.type].desc;
+                } else {
+                    ttDesc.textContent = UPGRADES[tile.building.type].shortDesc;
+                    UPGRADES[tile.building.type].badges.forEach(b => {
+                        const tag = document.createElement('span');
+                        tag.className = 'px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30 text-[10px] font-semibold';
+                        tag.textContent = b;
+                        ttMods.appendChild(tag);
+                    });
+                }
+
+                if (tile.mods.underground) {
+                    const tag = document.createElement('span');
+                    tag.className = 'px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-semibold';
+                    tag.textContent = '🔌 Underground/Flex';
+                    ttMods.appendChild(tag);
+                }
+                if (tile.mods.isolators) {
+                    const tag = document.createElement('span');
+                    tag.className = 'px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[10px] font-semibold';
+                    tag.textContent = '🏗️ Base Isolators';
+                    ttMods.appendChild(tag);
+                }
+            } else {
+                const terrainInfo = {
+                    grass: { name: '🌱 Open Meadow', desc: 'Buildable town land. Vulnerable to wildfire spread if dry.' },
+                    forest: { name: '🌲 Pine Woods', desc: 'Buildable land. Ignites easily during Wildfires unless converted to a Greenbelt.' },
+                    beach: { name: '🏖️ Coastal Shore', desc: 'Sandy shoreline. Ideal for Restored Wetlands to absorb Floods & Tsunamis.' },
+                    ocean: { name: '🌊 Deep Ocean', desc: 'Source of Coastal Floods, Hurricanes, and Tsunamis.' },
+                    mountain: { name: '⛰️ Fault Ridge', desc: 'Tectonic fault line. Epicenter for Earthquakes and volcanic debris.' },
+                    volcano: { name: '🌋 Active Volcano', desc: 'Erupts with lava bombs and ash clouds when triggered.' }
+                };
+                const info = terrainInfo[tile.terrain] || { name: tile.terrain, desc: '' };
+                ttName.textContent = info.name;
+                ttHp.textContent = 'Terrain';
+                ttHp.className = 'font-mono text-slate-400';
+                ttDesc.textContent = info.desc;
+            }
+
+            tooltip.classList.remove('hidden');
+        }
+
+        // --- 8. DISASTER SIMULATION & RESILIENCE CALCULATIONS ---
+        function unleashDisaster() {
+            if (state.phase !== 'build') return;
+
+            const pool = getActiveDisasterPool();
+            const chosen = pool[Math.floor(Math.random() * pool.length)];
+
+            state.activeDisaster = chosen;
+            state.phase = 'disaster';
+            state.disasterTimer = 0;
+            state.disasterTickAccum = 0;
+            state.disasterWave = 0;
+            state.hazardFront = [];
+            state.particles = [];
+            state.disasterLog = {
+                good: new Set(),
+                bad: new Set(),
+                bounceHealed: 0,
+                damagedCount: 0,
+                collapsedCount: 0
+            };
+
+            // Reset temporary visual statuses
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    state.grid[r][c].burning = false;
+                    state.grid[r][c].flooded = 0;
+                }
+            }
+
+            // Seed initial spatial hazard sources for spreading disasters
+            if (chosen.id === 'wildfire') {
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        const t = state.grid[r][c];
+                        if (t.terrain === 'forest' && (!t.building || (t.building.type !== 'firebreak' && t.building.type !== 'wetlands'))) {
+                            if (Math.random() < 0.45) {
+                                t.burning = true;
+                                state.hazardFront.push({ r, c });
+                            }
+                        }
+                    }
+                }
+                if (state.hazardFront.length === 0) {
+                    state.grid[0][0].burning = true;
+                    state.hazardFront.push({ r: 0, c: 0 });
+                }
+            } else if (chosen.id === 'flood' || chosen.id === 'tsunami') {
+                const startCol = state.isCoastal ? COLS - 2 : COLS - 1;
+                for (let r = 0; r < ROWS; r++) {
+                    state.grid[r][startCol].flooded = chosen.id === 'tsunami' ? 1.0 : 0.8;
+                    state.hazardFront.push({ r, c: startCol });
+                }
+            }
+
+            // Update UI for active disaster
+            document.getElementById('btn-unleash').disabled = true;
+            document.getElementById('btn-unleash').classList.add('opacity-50', 'cursor-not-allowed');
+            document.getElementById('btn-change-geo').disabled = true;
+
+            const overlay = document.getElementById('disaster-overlay');
+            const banner = overlay.querySelector('.disaster-banner');
+            banner.classList.remove('border-emerald-500');
+            banner.classList.add('border-rose-500');
+            document.getElementById('overlay-disaster-sub').textContent = 'Disaster Warning';
+            document.getElementById('overlay-disaster-sub').className = 'text-[10px] uppercase tracking-widest text-rose-400 font-extrabold';
+            document.getElementById('overlay-disaster-icon').textContent = chosen.icon;
+            document.getElementById('overlay-disaster-name').textContent = `${chosen.name.toUpperCase()} STRIKING!`;
+            overlay.classList.remove('hidden');
+
+            document.getElementById('status-icon').textContent = chosen.icon;
+            document.getElementById('status-text').textContent = `${chosen.name}: ${chosen.desc}`;
+
+            // Spawn visual weather/hazard particles
+            const count = 55;
+            for (let i = 0; i < count; i++) {
+                state.particles.push({
+                    type: chosen.id,
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    vx: (chosen.id === 'hurricane' || chosen.id === 'flood' || chosen.id === 'tsunami') ? -240 - Math.random() * 140 : (Math.random() - 0.5) * 80,
+                    vy: (chosen.id === 'blizzard' || chosen.id === 'volcano') ? 140 + Math.random() * 120 : (Math.random() - 0.5) * 60,
+                    size: 3 + Math.random() * 4,
+                    alpha: 0.4 + Math.random() * 0.5
+                });
+            }
+
+            // Trigger initial wave immediately, followed by periodic waves
+            applyDisasterWave(chosen, 1);
+        }
+
+        function getNeighbors(r, c, radius = 1) {
+            const list = [];
+            for (let dr = -radius; dr <= radius; dr++) {
+                for (let dc = -radius; dc <= radius; dc++) {
+                    if (dr === 0 && dc === 0) continue;
+                    const nr = r + dr;
+                    const nc = c + dc;
+                    if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+                        list.push(state.grid[nr][nc]);
+                    }
+                }
+            }
+            return list;
+        }
+
+        function hasNearbyUpgrade(r, c, upgradeType, radius = 1) {
+            return getNeighbors(r, c, radius).some(t => t.building && t.building.type === upgradeType && t.building.hp > 0);
+        }
+
+        function applyDisasterWave(disaster, waveNum) {
+            // Escalate base intensity slightly per round to keep players adapting
+            const roundScale = 1 + (state.round - 1) * 0.12;
+            const waveScale = 1 / state.totalDisasterWaves;
+            state.screenShake = (disaster.id === 'earthquake' || disaster.id === 'volcano' || disaster.id === 'tsunami') ? 10 : 4;
+
+            // 1. SPATIAL PROPAGATION STEP (Wildfire spread, Flood/Tsunami surge, Volcanic embers)
+            if (disaster.id === 'wildfire' && waveNum > 1) {
+                const nextFront = [];
+                state.hazardFront.forEach(pos => {
+                    const neighbors = getNeighbors(pos.r, pos.c, 1);
+                    neighbors.forEach(nt => {
+                        if (nt.burning || nt.terrain === 'ocean' || nt.terrain === 'volcano') return;
+                        if (nt.building && (nt.building.type === 'firebreak' || nt.building.type === 'wetlands') && nt.building.hp > 0) {
+                            state.disasterLog.good.add('Defensible Greenbelts & Wetlands halted wildfire spread.');
+                            return;
+                        }
+                        const spreadChance = nt.terrain === 'forest' ? 0.72 : 0.52;
+                        if (Math.random() < spreadChance) {
+                            nt.burning = true;
+                            nextFront.push({ r: nt.r, c: nt.c });
+                        }
+                    });
+                });
+                state.hazardFront = state.hazardFront.concat(nextFront);
+            } else if ((disaster.id === 'flood' || disaster.id === 'tsunami') && waveNum > 1) {
+                const surgeCol = (state.isCoastal ? COLS - 2 : COLS - 1) - (waveNum - 1);
+                if (surgeCol >= 0) {
+                    for (let r = 0; r < ROWS; r++) {
+                        const t = state.grid[r][surgeCol];
+                        // Wetlands absorb water and slow inland surge
+                        const blockedByWetland = t.building && t.building.type === 'wetlands' && t.building.hp > 0;
+                        const surgeDepth = disaster.id === 'tsunami'
+                            ? Math.max(0.2, 1.0 - ((COLS - 2 - surgeCol) * 0.12))
+                            : Math.max(0.15, 0.85 - ((COLS - 2 - surgeCol) * 0.16));
+                        if (!blockedByWetland || disaster.id === 'tsunami') {
+                            t.flooded = Math.max(t.flooded, blockedByWetland ? surgeDepth * 0.4 : surgeDepth);
+                        }
+                    }
+                }
+            } else if (disaster.id === 'volcano') {
+                // Erupting volcano launches embers onto random tiles near the ridge
+                for (let i = 0; i < 3; i++) {
+                    const rr = Math.min(ROWS - 1, Math.floor(Math.random() * (waveNum + 2)));
+                    const cc = Math.min(COLS - 1, Math.floor(Math.random() * (waveNum + 3)));
+                    const target = state.grid[rr][cc];
+                    if (target.terrain !== 'ocean' && (!target.building || (target.building.type !== 'firebreak' && target.building.type !== 'wetlands'))) {
+                        target.burning = true;
+                    }
+                }
+            }
+
+            // 2. APPLY DAMAGE TO AFFECTED TILES
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const tile = state.grid[r][c];
+                    const b = tile.building;
+                    if (!b || b.hp <= 0) continue;
+
+                    let rawDamage = 0;
+                    let mitigation = 0;
+
+                    // Check surrounding resilience buffers
+                    const nearWetlands = hasNearbyUpgrade(r, c, 'wetlands', 1) || b.type === 'wetlands';
+                    const nearMicrogrid = hasNearbyUpgrade(r, c, 'microgrid', 1) || b.type === 'microgrid';
+                    const nearFirebreak = hasNearbyUpgrade(r, c, 'firebreak', 1) || b.type === 'firebreak';
+                    const nearShelter = hasNearbyUpgrade(r, c, 'shelter', 1);
+                    const hasUnderground = tile.mods.underground;
+                    const hasIsolators = tile.mods.isolators;
+
+                    switch (disaster.id) {
+                        case 'wildfire': {
+                            // Only damages tiles reached by spreading flames or adjacent to burning tiles
+                            const adjacentFire = getNeighbors(r, c, 1).some(nt => nt.burning);
+                            if (!tile.burning && !adjacentFire) continue;
+
+                            rawDamage = (tile.burning ? 54 : 26) * roundScale;
+                            if (b.type === 'firebreak' || b.type === 'wetlands') {
+                                mitigation = 0.92;
+                                state.disasterLog.good.add('Defensible Greenbelts & Wetlands halted wildfire spread.');
+                            } else if (nearFirebreak || nearWetlands) {
+                                mitigation += 0.65;
+                                state.disasterLog.good.add('Adjacent firebreaks shielded buildings from advancing flames.');
+                            }
+                            if (hasUnderground) {
+                                mitigation += 0.25;
+                                state.disasterLog.good.add('Underground lines prevented electrical fire sparks.');
+                            }
+                            if (mitigation < 0.3 && tile.burning) {
+                                state.disasterLog.bad.add(`${b.name} caught fire as flames spread through town.`);
+                            }
+                            break;
+                        }
+
+                        case 'heatwave': {
+                            rawDamage = (b.type === 'farm' || b.type === 'house' || b.type === 'power' ? 44 : 24) * roundScale;
+                            if (nearMicrogrid) {
+                                mitigation += 0.75;
+                                state.disasterLog.good.add('Solar Microgrid Hub kept local cooling & power stable during peak heat.');
+                            }
+                            if (hasUnderground) {
+                                mitigation += 0.25;
+                                state.disasterLog.good.add('Buried lines prevented thermal sag and grid brownouts.');
+                            }
+                            if (mitigation < 0.3 && (b.type === 'farm' || b.type === 'house' || b.type === 'power')) {
+                                state.disasterLog.bad.add(`${b.name} overheated without Microgrid backup.`);
+                            }
+                            break;
+                        }
+
+                        case 'blizzard': {
+                            rawDamage = (b.type === 'power' || b.type === 'house' ? 48 : 30) * roundScale;
+                            if (hasUnderground) {
+                                mitigation += 0.75;
+                                state.disasterLog.good.add('Underground power lines stayed safe from ice storms & snapped poles.');
+                            }
+                            if (nearMicrogrid) {
+                                mitigation += 0.55;
+                                state.disasterLog.good.add('Solar Microgrid provided emergency winter heating.');
+                            }
+                            if (mitigation < 0.3) {
+                                state.disasterLog.bad.add(`${b.name} suffered freezing damage without buried lines or Microgrid.`);
+                            }
+                            break;
+                        }
+
+                        case 'flood': {
+                            // Only damages tiles where floodwater has surged
+                            if (tile.flooded <= 0.05) continue;
+                            rawDamage = (58 * tile.flooded) * roundScale;
+                            if (nearWetlands) {
+                                mitigation += 0.65;
+                                state.disasterLog.good.add('Restored Wetlands soaked up storm surge before it flooded town.');
+                            }
+                            if (hasIsolators) {
+                                mitigation += 0.30;
+                                state.disasterLog.good.add('Elevated/reinforced foundations reduced water damage.');
+                            }
+                            if (rawDamage > 22 && mitigation < 0.3) {
+                                state.disasterLog.bad.add(`${b.name} took heavy floodwater damage from the coastal surge.`);
+                            }
+                            break;
+                        }
+
+                        case 'hurricane': {
+                            const distFromCoast = (COLS - 2) - c;
+                            rawDamage = Math.max(22, (56 - distFromCoast * 5)) * roundScale;
+                            tile.flooded = Math.max(tile.flooded, Math.max(0, 0.7 - distFromCoast * 0.12));
+                            if (hasUnderground) {
+                                mitigation += 0.55;
+                                state.disasterLog.good.add('Underground lines survived hurricane-force winds intact.');
+                            }
+                            if (nearWetlands) {
+                                mitigation += 0.40;
+                                state.disasterLog.good.add('Coastal Wetlands buffered hurricane storm surge.');
+                            }
+                            if (hasIsolators) {
+                                mitigation += 0.45;
+                                state.disasterLog.good.add('Reinforced structures withstood high hurricane gusts.');
+                            }
+                            if (mitigation < 0.3) {
+                                state.disasterLog.bad.add(`${b.name} was battered by hurricane winds & surge.`);
+                            }
+                            break;
+                        }
+
+                        case 'earthquake': {
+                            const distFromFault = Math.min(r, c);
+                            // Shockwave ring expands outward each wave
+                            if (distFromFault > waveNum * 1.6) continue;
+                            rawDamage = Math.max(20, (58 - distFromFault * 6)) * roundScale;
+                            if (hasIsolators) {
+                                mitigation += 0.75;
+                                state.disasterLog.good.add('Seismic Base Isolators absorbed earthquake shockwaves.');
+                            }
+                            if (hasUnderground) {
+                                mitigation += 0.45;
+                                state.disasterLog.good.add('Flexible underground utilities prevented pipe/line ruptures.');
+                            }
+                            if (mitigation < 0.3) {
+                                state.disasterLog.bad.add(`${b.name} cracked from seismic shaking without Base Isolators.`);
+                            }
+                            break;
+                        }
+
+                        case 'volcano': {
+                            const distFromVolcano = Math.hypot(r, c);
+                            if (distFromVolcano > waveNum * 2.1 && !tile.burning) continue;
+                            rawDamage = Math.max(18, (66 - distFromVolcano * 6.5)) * roundScale;
+                            if (nearFirebreak || b.type === 'firebreak') {
+                                mitigation += 0.55;
+                                state.disasterLog.good.add('Defensible Greenbelts blocked glowing lava bombs & ash.');
+                            }
+                            if (hasIsolators) {
+                                mitigation += 0.35;
+                                state.disasterLog.good.add('Reinforced roofs prevented collapse under heavy volcanic ash.');
+                            }
+                            if ((distFromVolcano < 3.5 || tile.burning) && mitigation < 0.3) {
+                                state.disasterLog.bad.add(`${b.name} was scorched by volcanic lava embers & ash.`);
+                            }
+                            break;
+                        }
+
+                        case 'tsunami': {
+                            if (tile.flooded <= 0.05) continue;
+                            rawDamage = (72 * tile.flooded) * roundScale;
+                            if (nearWetlands) {
+                                mitigation += 0.55;
+                                state.disasterLog.good.add('Coastal Wetlands dissipated the tsunami wall of water.');
+                            }
+                            if (hasIsolators) {
+                                mitigation += 0.65;
+                                state.disasterLog.good.add('Seismic Base Isolators anchored structures against the tsunami surge.');
+                            }
+                            if (mitigation < 0.35) {
+                                state.disasterLog.bad.add(`${b.name} was slammed by the advancing tsunami wave.`);
+                            }
+                            break;
+                        }
+                    }
+
+                    if (b.type === 'house' && nearShelter) {
+                        mitigation += 0.35;
+                        state.disasterLog.good.add('Emergency Evacuation Shelters protected nearby Homes.');
+                    }
+
+                    mitigation = Math.min(0.92, mitigation);
+                    const jitter = 0.85 + Math.random() * 0.3;
+                    const waveDamage = Math.max(1, Math.round(rawDamage * waveScale * jitter * (1 - mitigation)));
+
+                    if (waveDamage > 0) {
+                        b.hp = Math.max(0, b.hp - waveDamage);
+                        tile.hitFlash = 0.85;
+                        spawnFloatingText(c, r, `-${waveDamage} HP`, '#fb7185');
+                        if (b.hp <= 0) {
+                            state.disasterLog.bad.add(`💥 ${b.name} collapsed from heavy damage!`);
+                        }
+                    }
+                }
+            }
+
+            updateHUD();
+        }
+
+        function startBounceBackPhase() {
+            // Check if any intact recovery hubs exist and have damaged neighbors to heal
+            let hasRecoveryWork = false;
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const tile = state.grid[r][c];
+                    const b = tile.building;
+                    if (!b || b.hp <= 0) continue;
+
+                    const isRecoveryHub = ['pantry', 'repair_depot', 'pump_station', 'mutual_aid', 'clinic'].includes(b.type);
+                    if (isRecoveryHub) {
+                        const neighbors = getNeighbors(r, c, 1);
+                        if (neighbors.some(nt => nt.building && nt.building.hp > 0 && nt.building.hp < nt.building.maxHp)) {
+                            hasRecoveryWork = true;
+                        }
+                    }
+                    // Initialize per-tile recovery cap tracker for this round
+                    if (b) {
+                        b.roundRecovered = 0;
+                    }
+                }
+            }
+
+            if (!hasRecoveryWork) {
+                finishDisasterAndReport();
+                return;
+            }
+
+            state.phase = 'recovery';
+            state.recoveryTimer = 0;
+            state.recoveryTickAccum = 0;
+            state.recoveryBeams = [];
+
+            const overlay = document.getElementById('disaster-overlay');
+            const banner = overlay.querySelector('.disaster-banner');
+            banner.classList.remove('border-rose-500');
+            banner.classList.add('border-emerald-500');
+            document.getElementById('overlay-disaster-sub').textContent = 'Community Resilience Active';
+            document.getElementById('overlay-disaster-sub').className = 'text-[10px] uppercase tracking-widest text-emerald-400 font-extrabold';
+            document.getElementById('overlay-disaster-icon').textContent = '🌱';
+            document.getElementById('overlay-disaster-name').textContent = 'BOUNCE BACK RECOVERY...';
+            overlay.classList.remove('hidden');
+
+            document.getElementById('status-icon').textContent = '🌱';
+            document.getElementById('status-text').textContent = 'Bounce Back Phase: Responsive hubs are steadily repairing nearby damaged buildings!';
+        }
+
+        function processRecoverySecond() {
+            // Runs once every 1.0 second during the Bounce Back phase
+            state.recoveryBeams = [];
+
+            const HUB_RULES = {
+                pantry: { rate: 3, cap: 15, targets: ['house', 'farm'] },
+                clinic: { rate: 3, cap: 12, targets: ['house', 'farm'] },
+                repair_depot: { rate: 4, cap: 24, targets: ['power', 'clinic', 'wetlands', 'microgrid', 'firebreak', 'pantry', 'repair_depot', 'pump_station', 'mutual_aid'] },
+                pump_station: { rate: 3.5, cap: 20, targets: 'all', clearsHazards: true },
+                mutual_aid: { rate: 2.5, cap: 14, targets: 'all' }
+            };
+
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const tile = state.grid[r][c];
+                    const b = tile.building;
+                    if (!b || b.hp <= 0) continue;
+
+                    const rule = HUB_RULES[b.type];
+                    if (!rule) continue;
+
+                    const neighbors = getNeighbors(r, c, 1);
+                    neighbors.forEach(nt => {
+                        if (rule.clearsHazards) {
+                            nt.flooded = Math.max(0, nt.flooded - 0.35);
+                            if (nt.burning && Math.random() < 0.6) nt.burning = false;
+                        }
+
+                        const tb = nt.building;
+                        if (!tb || tb.hp <= 0 || tb.hp >= tb.maxHp) return;
+
+                        const validTarget = rule.targets === 'all' || rule.targets.includes(tb.type);
+                        if (!validTarget) return;
+
+                        const alreadyRecovered = tb.roundRecovered || 0;
+                        const remainingCap = rule.cap - alreadyRecovered;
+                        if (remainingCap <= 0) return;
+
+                        const healStep = Math.min(rule.rate, remainingCap, tb.maxHp - tb.hp);
+                        if (healStep > 0) {
+                            tb.hp += healStep;
+                            tb.roundRecovered = alreadyRecovered + healStep;
+                            state.disasterLog.bounceHealed += healStep;
+
+                            state.recoveryBeams.push({
+                                fromC: c,
+                                fromR: r,
+                                toC: nt.c,
+                                toR: nt.r,
+                                alpha: 1.0
+                            });
+
+                            spawnFloatingText(nt.c, nt.r, `+${healStep.toFixed(1).replace(/\.0$/, '')} HP`, '#34d399');
+                        }
+                    });
+                }
+            }
+
+            updateHUD();
+        }
+
+        function finishDisasterAndReport() {
+            state.phase = 'report';
+            state.recoveryBeams = [];
+            const overlay = document.getElementById('disaster-overlay');
+            const banner = overlay.querySelector('.disaster-banner');
+            banner.classList.remove('border-emerald-500');
+            banner.classList.add('border-rose-500');
+            overlay.classList.add('hidden');
+
+            document.getElementById('btn-unleash').disabled = false;
+            document.getElementById('btn-unleash').classList.remove('opacity-50', 'cursor-not-allowed');
+            document.getElementById('btn-change-geo').disabled = false;
+
+            const totalBounceHealed = state.disasterLog.bounceHealed || 0;
+            let activePantries = 0;
+
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const b = state.grid[r][c].building;
+                    if (b && b.hp > 0 && b.type === 'pantry') {
+                        activePantries++;
+                    }
+                }
+            }
+
+            if (totalBounceHealed > 0) {
+                state.disasterLog.good.add(`Responsive recovery hubs restored +${Math.round(totalBounceHealed)} HP across damaged structures during Bounce Back!`);
+            }
+
+            // Calculate Points & Payout
+            let basePoints = 0;
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const b = state.grid[r][c].building;
+                    if (b && b.hp > 0) {
+                        const hpRatio = b.hp / b.maxHp;
+                        basePoints += Math.round(b.points * hpRatio);
+                    }
+                }
+            }
+
+            const bounceBonus = Math.round(totalBounceHealed * 0.75) + (activePantries * 15);
+            const mult = getMultiplier();
+            const totalEarned = Math.round((basePoints + bounceBonus) * mult);
+
+            state.rp += totalEarned;
+            state.totalScore += totalEarned;
+
+            updateHUD();
+            renderToolkit();
+            showAfterActionReport(basePoints, bounceBonus, mult, totalEarned);
+        }
+
+        function showAfterActionReport(basePoints, bounceBonus, mult, totalEarned) {
+            const d = state.activeDisaster;
+            const survivalPct = calculateTownHealth();
+
+            document.getElementById('rep-icon').textContent = d.icon;
+            document.getElementById('rep-title').textContent = `${d.name} Aftermath (Round ${state.round})`;
+            document.getElementById('rep-survival').textContent = `${survivalPct}%`;
+
+            const goodList = document.getElementById('rep-good-list');
+            goodList.innerHTML = '';
+            const goodItems = Array.from(state.disasterLog.good);
+            if (goodItems.length === 0) {
+                goodItems.push('Core buildings survived through sheer structural durability.');
+            }
+            goodItems.slice(0, 4).forEach(msg => {
+                const li = document.createElement('li');
+                li.textContent = msg;
+                goodList.appendChild(li);
+            });
+
+            const badList = document.getElementById('rep-bad-list');
+            badList.innerHTML = '';
+            const badItems = Array.from(state.disasterLog.bad);
+            if (badItems.length === 0) {
+                badItems.push('Zero critical vulnerabilities exposed! Your preparations held strong.');
+            }
+            badItems.slice(0, 4).forEach(msg => {
+                const li = document.createElement('li');
+                li.textContent = msg;
+                badList.appendChild(li);
+            });
+
+            document.getElementById('rep-base-pts').textContent = `+${basePoints} RP`;
+            document.getElementById('rep-bounce-pts').textContent = `+${bounceBonus} RP`;
+            document.getElementById('rep-mult-val').textContent = `× ${mult.toFixed(2).replace(/\.00$/, '.0')}x`;
+            document.getElementById('rep-total-earned').textContent = `+${totalEarned} RP`;
+
+            const nextBtn = document.getElementById('btn-next-round');
+            if (survivalPct <= 0) {
+                nextBtn.textContent = 'Town Collapsed! Start New Run ↻';
+                nextBtn.onclick = () => {
+                    reportModal.classList.add('hidden');
+                    resetRun();
+                };
+            } else {
+                nextBtn.textContent = `Continue & Rebuild (Round ${state.round + 1}) →`;
+                nextBtn.onclick = () => {
+                    state.round++;
+                    state.phase = 'build';
+                    reportModal.classList.add('hidden');
+                    document.getElementById('status-icon').textContent = '🛠️';
+                    document.getElementById('status-text').textContent = `Round ${state.round}: Repair damaged tiles and upgrade weak spots before the next disaster!`;
+                    updateHUD();
+                    renderToolkit();
+                };
+            }
+
+            reportModal.classList.remove('hidden');
+        }
+
+        function resetRun() {
+            state.round = 1;
+            state.rp = 300;
+            state.totalScore = 0;
+            state.phase = 'build';
+            initMap();
+            updateHUD();
+            renderToolkit();
+        }
+
+        // --- 9. CANVAS RENDERING ENGINE ---
+        function resizeCanvas() {
+            const wrapper = document.getElementById('canvas-wrapper');
+            const rect = wrapper.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+        }
+
+        function spawnFloatingText(col, row, text, color) {
+            const tileW = canvas.width / COLS;
+            const tileH = canvas.height / ROWS;
+            state.floatingTexts.push({
+                x: col * tileW + tileW / 2,
+                y: row * tileH + tileH / 2,
+                text,
+                color,
+                life: 1.4
+            });
+        }
+
+        function drawGrid() {
+            const w = canvas.width;
+            const h = canvas.height;
+            const tileW = w / COLS;
+            const tileH = h / ROWS;
+
+            ctx.save();
+
+            // Screen shake during active disasters
+            if (state.screenShake > 0) {
+                const dx = (Math.random() - 0.5) * state.screenShake;
+                const dy = (Math.random() - 0.5) * state.screenShake;
+                ctx.translate(dx, dy);
+            }
+
+            // Draw Tiles
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const tile = state.grid[r][c];
+                    const x = c * tileW;
+                    const y = r * tileH;
+
+                    // Terrain Fill
+                    const terrainColors = {
+                        grass: (r + c) % 2 === 0 ? '#1e3a2f' : '#1a3329',
+                        forest: '#142c22',
+                        beach: '#786c4d',
+                        ocean: '#0c4a6e',
+                        mountain: '#334155',
+                        volcano: '#451a1a'
+                    };
+                    ctx.fillStyle = terrainColors[tile.terrain] || '#1e293b';
+                    ctx.fillRect(x, y, tileW, tileH);
+
+                    // Subtle Terrain Decorations
+                    ctx.font = `${Math.floor(tileH * 0.34)}px Inter, sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    if (!tile.building) {
+                        if (tile.terrain === 'forest') {
+                            ctx.globalAlpha = 0.45;
+                            ctx.fillText('🌲', x + tileW * 0.5, y + tileH * 0.5);
+                            ctx.globalAlpha = 1;
+                        } else if (tile.terrain === 'volcano') {
+                            ctx.fillText('🌋', x + tileW * 0.5, y + tileH * 0.5);
+                        } else if (tile.terrain === 'mountain') {
+                            ctx.globalAlpha = 0.5;
+                            ctx.fillText('⛰️', x + tileW * 0.5, y + tileH * 0.5);
+                            ctx.globalAlpha = 1;
+                        } else if (tile.terrain === 'ocean') {
+                            ctx.globalAlpha = 0.3;
+                            ctx.fillText('〰️', x + tileW * 0.5, y + tileH * 0.5);
+                            ctx.globalAlpha = 1;
+                        }
+                    }
+
+                    // Flood Water Overlay
+                    if (tile.flooded > 0) {
+                        ctx.fillStyle = `rgba(14, 165, 233, ${Math.min(0.55, tile.flooded * 0.45)})`;
+                        ctx.fillRect(x, y, tileW, tileH);
+                    }
+
+                    // Grid Border
+                    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(x, y, tileW, tileH);
+
+                    // Draw Building or Upgrade on Tile
+                    if (tile.building) {
+                        const b = tile.building;
+                        const pad = Math.min(tileW, tileH) * 0.12;
+                        const bx = x + pad;
+                        const by = y + pad;
+                        const bw = tileW - pad * 2;
+                        const bh = tileH - pad * 2;
+
+                        // Card background
+                        ctx.fillStyle = b.hp <= 0 ? 'rgba(127, 29, 29, 0.75)' :
+                                        b.isCore ? 'rgba(15, 23, 42, 0.85)' : 'rgba(14, 116, 144, 0.45)';
+                        ctx.beginPath();
+                        ctx.roundRect(bx, by, bw, bh, 10);
+                        ctx.fill();
+
+                        // Border color based on status
+                        ctx.lineWidth = 2;
+                        ctx.strokeStyle = b.hp <= 0 ? '#ef4444' :
+                                          b.hp < b.maxHp ? '#f59e0b' :
+                                          b.isCore ? '#10b981' : '#38bdf8';
+                        ctx.stroke();
+
+                        // Icon
+                        ctx.font = `${Math.floor(Math.min(tileW, tileH) * 0.44)}px Inter, sans-serif`;
+                        ctx.fillStyle = '#ffffff';
+                        ctx.globalAlpha = b.hp <= 0 ? 0.4 : 1.0;
+                        ctx.fillText(b.icon, x + tileW * 0.5, y + tileH * 0.46);
+                        ctx.globalAlpha = 1.0;
+
+                        // Installed Mod Badges (Top Corners)
+                        ctx.font = `${Math.floor(Math.min(tileW, tileH) * 0.20)}px Inter, sans-serif`;
+                        if (tile.mods.underground) {
+                            ctx.fillText('🔌', x + pad + 9, y + pad + 10);
+                        }
+                        if (tile.mods.isolators) {
+                            ctx.fillText('🏗️', x + tileW - pad - 9, y + pad + 10);
+                        }
+
+                        // HP Bar at Bottom of Tile
+                        const hpRatio = Math.max(0, b.hp / b.maxHp);
+                        const barW = bw - 8;
+                        const barH = 5;
+                        const barX = bx + 4;
+                        const barY = by + bh - 8;
+
+                        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+                        ctx.fillRect(barX, barY, barW, barH);
+
+                        ctx.fillStyle = hpRatio > 0.65 ? '#10b981' : hpRatio > 0.3 ? '#f59e0b' : '#ef4444';
+                        ctx.fillRect(barX, barY, barW * hpRatio, barH);
+                    }
+
+                    // Burning Fire Effect
+                    if (tile.burning) {
+                        ctx.font = `${Math.floor(tileH * 0.35)}px Inter, sans-serif`;
+                        ctx.fillText('🔥', x + tileW * 0.72, y + tileH * 0.72);
+                    }
+
+                    // Hit Flash
+                    if (tile.hitFlash > 0) {
+                        ctx.fillStyle = `rgba(244, 63, 94, ${tile.hitFlash * 0.45})`;
+                        ctx.fillRect(x, y, tileW, tileH);
+                    }
+
+                    // Hover Highlight
+                    if (state.hoverTile && state.hoverTile.r === r && state.hoverTile.c === c && state.phase === 'build') {
+                        ctx.strokeStyle = '#fbbf24';
+                        ctx.lineWidth = 2.5;
+                        ctx.strokeRect(x + 1.5, y + 1.5, tileW - 3, tileH - 3);
+                    }
+                }
+            }
+
+            // Draw Recovery Pulse Beams during Bounce Back phase
+            state.recoveryBeams.forEach(beam => {
+                ctx.save();
+                ctx.globalAlpha = beam.alpha * 0.85;
+                ctx.strokeStyle = '#34d399';
+                ctx.lineWidth = 3;
+                ctx.setLineDash([6, 4]);
+                ctx.beginPath();
+                ctx.moveTo(beam.fromC * tileW + tileW / 2, beam.fromR * tileH + tileH / 2);
+                ctx.lineTo(beam.toC * tileW + tileW / 2, beam.toR * tileH + tileH / 2);
+                ctx.stroke();
+                ctx.restore();
+            });
+
+            // Draw Active Disaster Particles
+            state.particles.forEach(p => {
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                if (p.type === 'wildfire' || p.type === 'volcano') {
+                    ctx.fillStyle = '#f97316';
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (p.type === 'blizzard') {
+                    ctx.fillStyle = '#e0f2fe';
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size * 0.8, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (p.type === 'flood' || p.type === 'tsunami' || p.type === 'hurricane') {
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.moveTo(p.x, p.y);
+                    ctx.lineTo(p.x - 18, p.y + (p.type === 'hurricane' ? 8 : 0));
+                    ctx.stroke();
+                } else if (p.type === 'heatwave') {
+                    ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size * 2.5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            });
+
+            // Draw Floating Feedback Texts
+            state.floatingTexts.forEach(ft => {
+                ctx.save();
+                ctx.globalAlpha = Math.min(1, ft.life);
+                ctx.font = 'bold 13px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#0f172a';
+                ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            });
+
+            ctx.restore();
+        }
+
+        // --- 10. MAIN GAME LOOP ---
+        let lastTime = 0;
+        function gameLoop(timestamp) {
+            const dt = Math.min(0.05, (timestamp - lastTime) / 1000 || 0.016);
+            lastTime = timestamp;
+
+            // Update hit flashes & floating texts
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (state.grid[r][c].hitFlash > 0) {
+                        state.grid[r][c].hitFlash = Math.max(0, state.grid[r][c].hitFlash - dt * 1.8);
+                    }
+                }
+            }
+
+            state.floatingTexts.forEach(ft => {
+                ft.y -= 28 * dt;
+                ft.life -= dt;
+            });
+            state.floatingTexts = state.floatingTexts.filter(ft => ft.life > 0);
+
+            if (state.screenShake > 0) {
+                state.screenShake = Math.max(0, state.screenShake - dt * 14);
+            }
+
+            // Update active disaster animation
+            if (state.phase === 'disaster') {
+                state.disasterTimer += dt;
+                state.disasterTickAccum += dt;
+
+                const waveInterval = state.disasterDuration / state.totalDisasterWaves;
+                if (state.disasterTickAccum >= waveInterval && state.disasterWave < state.totalDisasterWaves - 1) {
+                    state.disasterTickAccum -= waveInterval;
+                    state.disasterWave++;
+                    applyDisasterWave(state.activeDisaster, state.disasterWave + 1);
+                }
+
+                state.particles.forEach(p => {
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    if (p.x < 0) p.x = canvas.width;
+                    if (p.x > canvas.width) p.x = 0;
+                    if (p.y < 0) p.y = canvas.height;
+                    if (p.y > canvas.height) p.y = 0;
+                });
+
+                if (state.disasterTimer >= state.disasterDuration) {
+                    state.particles = [];
+                    startBounceBackPhase();
+                }
+            }
+
+            // Update gradual Bounce Back recovery phase (heals each second up to cap)
+            if (state.phase === 'recovery') {
+                state.recoveryTimer += dt;
+                state.recoveryTickAccum += dt;
+
+                state.recoveryBeams.forEach(b => {
+                    b.alpha = Math.max(0, b.alpha - dt * 1.1);
+                });
+
+                if (state.recoveryTickAccum >= 1.0) {
+                    state.recoveryTickAccum -= 1.0;
+                    processRecoverySecond();
+                }
+
+                if (state.recoveryTimer >= state.recoveryDuration) {
+                    finishDisasterAndReport();
+                }
+            }
+
+            drawGrid();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- 11. EVENT LISTENERS & INITIALIZATION ---
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const mx = (e.clientX - rect.left) * scaleX;
+            const my = (e.clientY - rect.top) * scaleY;
+
+            const c = Math.floor(mx / (canvas.width / COLS));
+            const r = Math.floor(my / (canvas.height / ROWS));
+
+            if (r >= 0 && r < ROWS && c >= 0 && c < COLS) {
+                state.hoverTile = { r, c };
+                updateTooltip(state.grid[r][c]);
+            } else {
+                state.hoverTile = null;
+                updateTooltip(null);
+            }
+        });
+
+        canvas.addEventListener('mouseleave', () => {
+            state.hoverTile = null;
+            updateTooltip(null);
+        });
+
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const mx = (e.clientX - rect.left) * scaleX;
+            const my = (e.clientY - rect.top) * scaleY;
+
+            const c = Math.floor(mx / (canvas.width / COLS));
+            const r = Math.floor(my / (canvas.height / ROWS));
+
+            if (r >= 0 && r < ROWS && c >= 0 && c < COLS) {
+                handleTileClick(r, c);
+            }
+        });
+
+        // Setup Modal Events
+        chkCoastal.addEventListener('change', updateSetupPreview);
+        chkFault.addEventListener('change', updateSetupPreview);
+
+        document.getElementById('btn-start-town').addEventListener('click', () => {
+            state.isCoastal = chkCoastal.checked;
+            state.isFault = chkFault.checked;
+            setupModal.classList.add('hidden');
+            resetRun();
+        });
+
+        document.getElementById('btn-change-geo').addEventListener('click', () => {
+            if (state.phase === 'disaster') return;
+            updateSetupPreview();
+            setupModal.classList.remove('hidden');
+        });
+
+        document.getElementById('btn-unleash').addEventListener('click', unleashDisaster);
+
+        document.getElementById('tool-repair').addEventListener('click', () => {
+            selectTool('repair');
+        });
+
+        document.getElementById('tool-demolish').addEventListener('click', () => {
+            selectTool('demolish');
+        });
+
+        window.addEventListener('resize', resizeCanvas);
+
+        window.onload = function () {
+            resizeCanvas();
+            updateSetupPreview();
+            initMap();
+            renderToolkit();
+            updateHUD();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
